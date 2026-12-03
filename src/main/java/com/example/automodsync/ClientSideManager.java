@@ -92,6 +92,7 @@ public class ClientSideManager {
         public int targetRevision;
         public ServerSideManager.VerificationStatus verificationStatus;
         public boolean allowFolderDelete;
+        public boolean preferExternalDownloads;
         public List<ServerSideManager.ModInfo> toDownload;
         public List<String> toRemove;
         public List<ServerSideManager.ForcedRule> forcedActions;
@@ -1368,7 +1369,8 @@ public class ClientSideManager {
                 sources.add(new AbstractMap.SimpleEntry<>("Modrinth", task.modrinthUrl));
             String serverKey = task.expectedHash != null && task.expectedHash.matches("(?i)[0-9a-f]{40}")
                     ? task.expectedHash : URLEncoder.encode(task.name, StandardCharsets.UTF_8).replace("+", "%20");
-            sources.add(new AbstractMap.SimpleEntry<>("服务器仓库", effectiveBaseUrl + "download/" + serverKey));
+            int serverIndex = packet.preferExternalDownloads ? sources.size() : 0;
+            sources.add(serverIndex, Map.entry("服务器仓库", effectiveBaseUrl + "download/" + serverKey));
 
             Path stagingDir = WAREHOUSE_ROOT_DIR.resolve("downloads");
             Files.createDirectories(stagingDir);

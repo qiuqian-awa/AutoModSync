@@ -42,6 +42,7 @@ public class ModSyncMain {
         public final ForgeConfigSpec.IntValue serverPort;
         public final ForgeConfigSpec.IntValue httpWorkerThreads;
         public final ForgeConfigSpec.ConfigValue<String> syncUrl;
+        public final ForgeConfigSpec.BooleanValue preferExternalDownloads;
         public final ForgeConfigSpec.BooleanValue allowDirectoryDeletion;
 
         public CommonConfig(ForgeConfigSpec.Builder builder) {
@@ -52,6 +53,9 @@ public class ModSyncMain {
                             "Increase this when many clients synchronize at the same time. Recommended range: 4-16.")
                     .defineInRange("httpWorkerThreads", 8, 2, 64);
             syncUrl = builder.comment("Public URL for clients").define("syncUrl", "");
+            preferExternalDownloads = builder.comment(
+                            "Try external mod download sources before the server warehouse on client cache misses.")
+                    .define("preferExternalDownloads", false);
             allowDirectoryDeletion = builder.comment("Allow rules.json to delete directories recursively. DANGEROUS!")
                     .define("allowDirectoryDeletion", false);
             builder.pop();

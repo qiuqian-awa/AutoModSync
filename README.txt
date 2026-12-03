@@ -9,8 +9,9 @@ automodsync_server_storage/forced_sync/custom/rules.json 中添加 IGNORE），�
 2. 如需 CurseForge 自动识别，在 automodsync-common.toml 中填写 curseForgeApiKey。
 3. 无法自动识别的文件可写入 automodsync_server_storage/official_sources.json；键可使用文件名、modId
    或 SHA-1，值为官方 CDN 直链数组。仅接受 Modrinth CDN 和 Forge CDN 的 HTTPS 地址。
-4. 客户端先尝试清单中的官方源；网络、状态码、大小或哈希任一校验失败后，自动改用服务器 /download，
-   服务器再从当前 mods 或内容寻址仓库提供完全相同哈希的文件。
+4. 客户端优先使用自己的本地仓库。缓存未命中时，默认先从服务器仓库下载，失败后尝试清单中的外部源。
+   在服务端 config/automodsync-common.toml 的 [general] 下设置 preferExternalDownloads = true，
+   可让客户端在缓存未命中时优先尝试 CurseForge、Modrinth，失败再回退到服务器仓库。
 
 同步安全模型：下载先写入 staging，SHA-1、SHA-256 和大小全部通过后才应用；原文件进入事务备份。
 应用或最终环境校验失败时会自动回滚。只有同步成功并在下一次连接同一服务器时再次通过完整校验，

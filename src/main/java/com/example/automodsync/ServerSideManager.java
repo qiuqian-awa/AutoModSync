@@ -97,6 +97,7 @@ public class ServerSideManager {
         public int targetRevision;
         public VerificationStatus verificationStatus = VerificationStatus.UNVERIFIED;
         public boolean allowFolderDelete;
+        public boolean preferExternalDownloads;
         public List<ModInfo> toDownload = new ArrayList<>();
         public List<String> toRemove = new ArrayList<>();
         public List<ForcedRule> forcedActions = new ArrayList<>();
@@ -411,6 +412,7 @@ public class ServerSideManager {
         packet.targetRevision = currentRevision;
         packet.verificationStatus = currentVerificationStatus;
         packet.allowFolderDelete = ModSyncMain.CONFIG.allowDirectoryDeletion.get();
+        packet.preferExternalDownloads = ModSyncMain.CONFIG.preferExternalDownloads.get();
 
         FullManifest latest = loadManifest(currentLatestVersion);
         if (latest == null) return packet;

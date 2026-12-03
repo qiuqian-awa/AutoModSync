@@ -1,9 +1,6 @@
 package com.example.automodsync;
 
-import net.minecraftforge.fml.IExtensionPoint;
-import net.minecraftforge.fml.ModContainer;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.forgespi.language.IModInfo;
+import net.neoforged.neoforgespi.language.IModInfo;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -19,8 +16,8 @@ import java.util.zip.ZipFile;
 
 /**
  * Determines whether a mod loaded on the dedicated server must also be present
- * on connecting clients. DisplayTest predicates are deliberately not executed:
- * they describe server-list compatibility and are not a reliable side detector.
+ * on connecting clients. Legacy DisplayTest declarations are treated as metadata;
+ * NeoForge does not expose the old Forge runtime DisplayTest extension.
  */
 public final class ModRequirementDetector {
     private ModRequirementDetector() {}
@@ -50,9 +47,6 @@ public final class ModRequirementDetector {
     );
 
     public static Result detect(IModInfo mod, Path jarPath) {
-        Result runtime = detectRuntime(mod);
-        if (runtime.requirement == Requirement.SERVER_ONLY || runtime.requirement == Requirement.OPTIONAL) return runtime;
-
         Result loaded = detectLoadedMetadata(mod);
         if (loaded.requirement != Requirement.UNKNOWN) return loaded;
 
@@ -71,29 +65,6 @@ public final class ModRequirementDetector {
         if (result.requirement != Requirement.UNKNOWN) return result;
         return new Result(Requirement.REQUIRED, Confidence.MEDIUM,
                 "JAR has no explicit remote-ignore declaration");
-    }
-
-    private static Result detectRuntime(IModInfo mod) {
-        try {
-            Optional<? extends ModContainer> container = ModList.get().getModContainerById(mod.getModId());
-            if (container.isEmpty()) return unknown("no runtime ModContainer");
-            Optional<IExtensionPoint.DisplayTest> extension =
-                    container.get().getCustomExtension(IExtensionPoint.DisplayTest.class);
-            if (extension.isEmpty()) return unknown("no runtime DisplayTest");
-
-            Object supplied = extension.get().suppliedVersion().get();
-            if (IExtensionPoint.DisplayTest.IGNORESERVERONLY.equals(String.valueOf(supplied))) {
-                return new Result(Requirement.SERVER_ONLY, Confidence.HIGH,
-                        "runtime DisplayTest supplied SERVER_ONLY");
-            }
-            if (String.valueOf(supplied).isEmpty()) {
-                return new Result(Requirement.OPTIONAL, Confidence.MEDIUM,
-                        "runtime DisplayTest supplied IGNORE_ALL marker");
-            }
-            return unknown("custom DisplayTest without SERVER_ONLY marker");
-        } catch (Exception ignored) {
-            return unknown("runtime DisplayTest unavailable");
-        }
     }
 
     private static Result detectLoadedMetadata(IModInfo mod) {
@@ -116,7 +87,8 @@ public final class ModRequirementDetector {
 
     private static Result detectJarMetadata(Path jarPath) {
         try (ZipFile zip = new ZipFile(jarPath.toFile())) {
-            ZipEntry entry = zip.getEntry("META-INF/mods.toml");
+            ZipEntry entry = zip.getEntry("META-INF/neoforge.mods.toml");
+            if (entry == null) entry = zip.getEntry("META-INF/mods.toml");
             if (entry == null) return unknown("no META-INF/mods.toml");
             try (InputStream input = zip.getInputStream(entry);
                  BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {

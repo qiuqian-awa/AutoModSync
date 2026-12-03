@@ -1,3 +1,10 @@
+NeoForge 1.21.1 port (2026-12-03)
+- Target Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21.
+- Replace ForgeGradle with ModDevGradle and NeoForge metadata.
+- Migrate events, configuration, screens and eight network messages to NeoForge payload APIs.
+- Read NeoForge mod metadata while retaining the legacy metadata fallback.
+- Keep the existing synchronization, warehouse, custom rules and administrator verification flows.
+- Stop tracking generated build output and Gradle caches.
 === AutoModSync Changelog ===
 
 v3.2.1 (2026-07-28)

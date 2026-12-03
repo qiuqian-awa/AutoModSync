@@ -3,48 +3,45 @@ package com.example.automodsync;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.fml.IExtensionPoint;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.network.NetworkConstants;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import net.minecraft.network.codec.StreamCodec;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 @Mod(ModSyncMain.MODID)
 public class ModSyncMain {
     public static final String MODID = "automodsync";
 
     public static final CommonConfig CONFIG;
-    public static final ForgeConfigSpec CONFIG_SPEC;
+    public static final ModConfigSpec CONFIG_SPEC;
     static {
-        Pair<CommonConfig, ForgeConfigSpec> pair = new ForgeConfigSpec.Builder().configure(CommonConfig::new);
+        Pair<CommonConfig, ModConfigSpec> pair = new ModConfigSpec.Builder().configure(CommonConfig::new);
         CONFIG_SPEC = pair.getRight();
         CONFIG = pair.getLeft();
     }
     public static class CommonConfig {
-        public final ForgeConfigSpec.IntValue serverPort;
-        public final ForgeConfigSpec.IntValue httpWorkerThreads;
-        public final ForgeConfigSpec.ConfigValue<String> syncUrl;
-        public final ForgeConfigSpec.BooleanValue allowDirectoryDeletion;
+        public final ModConfigSpec.IntValue serverPort;
+        public final ModConfigSpec.IntValue httpWorkerThreads;
+        public final ModConfigSpec.ConfigValue<String> syncUrl;
+        public final ModConfigSpec.BooleanValue allowDirectoryDeletion;
 
-        public CommonConfig(ForgeConfigSpec.Builder builder) {
+        public CommonConfig(ModConfigSpec.Builder builder) {
             builder.push("general");
             serverPort = builder.comment("HTTP Server Port").defineInRange("serverPort", 8899, 1024, 65535);
             httpWorkerThreads = builder.comment(
@@ -58,48 +55,34 @@ public class ModSyncMain {
         }
     }
 
-    private static final String PROTOCOL = "8";
-    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals
-    );
+    private static final String PROTOCOL = "8-neoforge-1.21.1";
 
-    public ModSyncMain() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, CONFIG_SPEC);
-        ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
-                () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (r, i) -> true));
-
-        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::setup);
-        MinecraftForge.EVENT_BUS.register(this);
+    public ModSyncMain(IEventBus modEventBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.COMMON, CONFIG_SPEC);
+        modEventBus.addListener(this::registerPayloads);
+        NeoForge.EVENT_BUS.register(this);
     }
 
-    private void setup(final FMLCommonSetupEvent event) {
-        int id = 0;
-        CHANNEL.registerMessage(id++, SyncUrlPacket.class, SyncUrlPacket::encode, SyncUrlPacket::decode, SyncUrlPacket::handle);
-        // 🟢 恢复版本包注册
-        CHANNEL.registerMessage(id++, VersionPacket.class, VersionPacket::encode, VersionPacket::decode, VersionPacket::handle);
-        CHANNEL.registerMessage(id++, VerificationRequestPacket.class, VerificationRequestPacket::encode,
-                VerificationRequestPacket::decode, VerificationRequestPacket::handle);
-        CHANNEL.registerMessage(id++, AdminArtifactStartPacket.class, AdminArtifactStartPacket::encode,
-                AdminArtifactStartPacket::decode, AdminArtifactStartPacket::handle);
-        CHANNEL.registerMessage(id++, AdminArtifactChunkPacket.class, AdminArtifactChunkPacket::encode,
-                AdminArtifactChunkPacket::decode, AdminArtifactChunkPacket::handle);
-        CHANNEL.registerMessage(id++, AdminArtifactCompletePacket.class, AdminArtifactCompletePacket::encode,
-                AdminArtifactCompletePacket::decode, AdminArtifactCompletePacket::handle);
-        CHANNEL.registerMessage(id++, VerificationResponsePacket.class, VerificationResponsePacket::encode,
-                VerificationResponsePacket::decode, VerificationResponsePacket::handle);
-        CHANNEL.registerMessage(id++, VerificationCompletePacket.class, VerificationCompletePacket::encode,
-                VerificationCompletePacket::decode, VerificationCompletePacket::handle);
+    private void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar(PROTOCOL);
+        registrar.playToClient(SyncUrlPacket.TYPE, SyncUrlPacket.STREAM_CODEC, SyncUrlPacket::handle);
+        registrar.playToClient(VersionPacket.TYPE, VersionPacket.STREAM_CODEC, VersionPacket::handle);
+        registrar.playToClient(VerificationRequestPacket.TYPE, VerificationRequestPacket.STREAM_CODEC, VerificationRequestPacket::handle);
+        registrar.playToServer(AdminArtifactStartPacket.TYPE, AdminArtifactStartPacket.STREAM_CODEC, AdminArtifactStartPacket::handle);
+        registrar.playToServer(AdminArtifactChunkPacket.TYPE, AdminArtifactChunkPacket.STREAM_CODEC, AdminArtifactChunkPacket::handle);
+        registrar.playToServer(AdminArtifactCompletePacket.TYPE, AdminArtifactCompletePacket.STREAM_CODEC, AdminArtifactCompletePacket::handle);
+        registrar.playToServer(VerificationResponsePacket.TYPE, VerificationResponsePacket.STREAM_CODEC, VerificationResponsePacket::handle);
+        registrar.playToClient(VerificationCompletePacket.TYPE, VerificationCompletePacket.STREAM_CODEC, VerificationCompletePacket::handle);
     }
-
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             String url = CONFIG.syncUrl.get();
             if (url != null && !url.isEmpty()) {
-                CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer), new SyncUrlPacket(url));
+                PacketDistributor.sendToPlayer(serverPlayer, new SyncUrlPacket(url));
             }
             // 🟢 发送服务端版本号
-            CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer), new VersionPacket(
+            PacketDistributor.sendToPlayer(serverPlayer, new VersionPacket(
                     ServerSideManager.getCurrentVersion(), ServerSideManager.getCurrentRevision(),
                     ServerSideManager.getCurrentVerificationStatus()));
             if (ServerSideManager.isVerificationAdministrator(serverPlayer)
@@ -125,7 +108,7 @@ public class ModSyncMain {
                         || activePlayer.hasDisconnected()
                         || !ServerSideManager.isVerificationAdministrator(activePlayer)
                         || !ServerSideManager.hasPendingVerification()) return;
-                CHANNEL.send(PacketDistributor.PLAYER.with(() -> activePlayer),
+                PacketDistributor.sendToPlayer(activePlayer,
                         new VerificationRequestPacket(ServerSideManager.getCurrentVersion(),
                                 ServerSideManager.getChangedModIdsForVerification(),
                                 ServerSideManager.getChangedModHashesForVerification()));
@@ -145,21 +128,29 @@ public class ModSyncMain {
         ServerSideManager.stopServer();
     }
 
-    public static class SyncUrlPacket {
+    public static class SyncUrlPacket implements CustomPacketPayload {
+        public static final Type<SyncUrlPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "sync_url"));
+        public static final StreamCodec<FriendlyByteBuf, SyncUrlPacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), SyncUrlPacket::decode);
+        @Override public Type<SyncUrlPacket> type() { return TYPE; }
         private final String url;
         public SyncUrlPacket(String url) { this.url = url; }
         public static void encode(SyncUrlPacket msg, FriendlyByteBuf buf) { buf.writeUtf(msg.url); }
         public static SyncUrlPacket decode(FriendlyByteBuf buf) { return new SyncUrlPacket(buf.readUtf()); }
-        public static void handle(SyncUrlPacket msg, Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientSideManager.updateCachedUrl(msg.url));
+        public static void handle(SyncUrlPacket msg, IPayloadContext ctx) {
+            ctx.enqueueWork(() -> {
+                ClientSideManager.updateCachedUrl(msg.url);
             });
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
     // 🟢 恢复版本包定义
-    public static class VersionPacket {
+    public static class VersionPacket implements CustomPacketPayload {
+        public static final Type<VersionPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "version"));
+        public static final StreamCodec<FriendlyByteBuf, VersionPacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), VersionPacket::decode);
+        @Override public Type<VersionPacket> type() { return TYPE; }
         private final int ver;
         private final int revision;
         private final ServerSideManager.VerificationStatus status;
@@ -173,17 +164,20 @@ public class ModSyncMain {
             return new VersionPacket(buf.readInt(), buf.readInt(),
                     buf.readEnum(ServerSideManager.VerificationStatus.class));
         }
-        public static void handle(VersionPacket msg, Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> {
+        public static void handle(VersionPacket msg, IPayloadContext ctx) {
+            ctx.enqueueWork(() -> {
                 // 安全调用客户端逻辑
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                        () -> () -> ClientSideManager.setServerVersion(msg.ver, msg.revision, msg.status));
+                ClientSideManager.setServerVersion(msg.ver, msg.revision, msg.status);
             });
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
-    public static class VerificationRequestPacket {
+    public static class VerificationRequestPacket implements CustomPacketPayload {
+        public static final Type<VerificationRequestPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "verification_request"));
+        public static final StreamCodec<FriendlyByteBuf, VerificationRequestPacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), VerificationRequestPacket::decode);
+        @Override public Type<VerificationRequestPacket> type() { return TYPE; }
         private final int candidateVersion;
         private final List<String> changedModIds;
         private final List<String> changedServerHashes;
@@ -203,15 +197,17 @@ public class ModSyncMain {
                     buf.readList(source -> source.readUtf(40)));
         }
         public static void handle(VerificationRequestPacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> ClientSideManager.respondToVerification(msg.candidateVersion,
-                            msg.changedModIds, msg.changedServerHashes)));
-            ctx.get().setPacketHandled(true);
+                                  IPayloadContext ctx) {
+            ctx.enqueueWork(() -> ClientSideManager.respondToVerification(msg.candidateVersion, msg.changedModIds, msg.changedServerHashes));
+
         }
     }
 
-    public static class AdminArtifactStartPacket {
+    public static class AdminArtifactStartPacket implements CustomPacketPayload {
+        public static final Type<AdminArtifactStartPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "admin_artifact_start"));
+        public static final StreamCodec<FriendlyByteBuf, AdminArtifactStartPacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), AdminArtifactStartPacket::decode);
+        @Override public Type<AdminArtifactStartPacket> type() { return TYPE; }
         private final int candidateVersion;
         private final String fileName;
         private final String hash;
@@ -232,15 +228,19 @@ public class ModSyncMain {
                     buf.readLong(), buf.readList(source -> source.readUtf(128)));
         }
         public static void handle(AdminArtifactStartPacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ServerPlayer sender = ctx.get().getSender();
-            ctx.get().enqueueWork(() -> ServerSideManager.beginAdminArtifactUpload(sender,
+                                  IPayloadContext ctx) {
+            ServerPlayer sender = (ServerPlayer) ctx.player();
+            ctx.enqueueWork(() -> ServerSideManager.beginAdminArtifactUpload(sender,
                     msg.candidateVersion, msg.fileName, msg.hash, msg.size, msg.modIds));
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
-    public static class AdminArtifactChunkPacket {
+    public static class AdminArtifactChunkPacket implements CustomPacketPayload {
+        public static final Type<AdminArtifactChunkPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "admin_artifact_chunk"));
+        public static final StreamCodec<FriendlyByteBuf, AdminArtifactChunkPacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), AdminArtifactChunkPacket::decode);
+        @Override public Type<AdminArtifactChunkPacket> type() { return TYPE; }
         private final int candidateVersion;
         private final String hash;
         private final long offset;
@@ -257,15 +257,19 @@ public class ModSyncMain {
                     buf.readByteArray(30 * 1024));
         }
         public static void handle(AdminArtifactChunkPacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ServerPlayer sender = ctx.get().getSender();
-            ctx.get().enqueueWork(() -> ServerSideManager.appendAdminArtifactUpload(sender,
+                                  IPayloadContext ctx) {
+            ServerPlayer sender = (ServerPlayer) ctx.player();
+            ctx.enqueueWork(() -> ServerSideManager.appendAdminArtifactUpload(sender,
                     msg.candidateVersion, msg.hash, msg.offset, msg.data));
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
-    public static class AdminArtifactCompletePacket {
+    public static class AdminArtifactCompletePacket implements CustomPacketPayload {
+        public static final Type<AdminArtifactCompletePacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "admin_artifact_complete"));
+        public static final StreamCodec<FriendlyByteBuf, AdminArtifactCompletePacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), AdminArtifactCompletePacket::decode);
+        @Override public Type<AdminArtifactCompletePacket> type() { return TYPE; }
         private final int candidateVersion;
         private final String hash;
         public AdminArtifactCompletePacket(int candidateVersion, String hash) {
@@ -278,15 +282,19 @@ public class ModSyncMain {
             return new AdminArtifactCompletePacket(buf.readInt(), buf.readUtf(40));
         }
         public static void handle(AdminArtifactCompletePacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ServerPlayer sender = ctx.get().getSender();
-            ctx.get().enqueueWork(() -> ServerSideManager.finishAdminArtifactUpload(sender,
+                                  IPayloadContext ctx) {
+            ServerPlayer sender = (ServerPlayer) ctx.player();
+            ctx.enqueueWork(() -> ServerSideManager.finishAdminArtifactUpload(sender,
                     msg.candidateVersion, msg.hash));
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
-    public static class VerificationResponsePacket {
+    public static class VerificationResponsePacket implements CustomPacketPayload {
+        public static final Type<VerificationResponsePacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "verification_response"));
+        public static final StreamCodec<FriendlyByteBuf, VerificationResponsePacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), VerificationResponsePacket::decode);
+        @Override public Type<VerificationResponsePacket> type() { return TYPE; }
         private final int candidateVersion;
         private final List<ServerSideManager.AdminModState> states;
         public VerificationResponsePacket(int candidateVersion, List<ServerSideManager.AdminModState> states) {
@@ -320,18 +328,18 @@ public class ModSyncMain {
             return new VerificationResponsePacket(candidate, result);
         }
         public static void handle(VerificationResponsePacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ServerPlayer sender = ctx.get().getSender();
-            ctx.get().enqueueWork(() -> {
+                                  IPayloadContext ctx) {
+            ServerPlayer sender = (ServerPlayer) ctx.player();
+            ctx.enqueueWork(() -> {
                 if (ServerSideManager.submitAdminVerification(sender, msg.candidateVersion, msg.states)
                         && sender != null) {
                     boolean clientChangesPublished = ServerSideManager.getCurrentVersion() > msg.candidateVersion;
                     VersionPacket published = new VersionPacket(ServerSideManager.getCurrentVersion(),
                             ServerSideManager.getCurrentRevision(), ServerSideManager.getCurrentVerificationStatus());
                     for (ServerPlayer player : sender.getServer().getPlayerList().getPlayers()) {
-                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), published);
+                        PacketDistributor.sendToPlayer(player, published);
                     }
-                    CHANNEL.send(PacketDistributor.PLAYER.with(() -> sender),
+                    PacketDistributor.sendToPlayer(sender,
                             new VerificationCompletePacket(ServerSideManager.getCurrentVersion(),
                                     ServerSideManager.getCurrentRevision()));
                     if (clientChangesPublished) {
@@ -341,11 +349,15 @@ public class ModSyncMain {
                     }
                 }
             });
-            ctx.get().setPacketHandled(true);
+
         }
     }
 
-    public static class VerificationCompletePacket {
+    public static class VerificationCompletePacket implements CustomPacketPayload {
+        public static final Type<VerificationCompletePacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MODID, "verification_complete"));
+        public static final StreamCodec<FriendlyByteBuf, VerificationCompletePacket> STREAM_CODEC =
+                StreamCodec.of((buf, msg) -> encode(msg, buf), VerificationCompletePacket::decode);
+        @Override public Type<VerificationCompletePacket> type() { return TYPE; }
         private final int version;
         private final int revision;
         public VerificationCompletePacket(int version, int revision) {
@@ -358,11 +370,9 @@ public class ModSyncMain {
             return new VerificationCompletePacket(buf.readInt(), buf.readInt());
         }
         public static void handle(VerificationCompletePacket msg,
-                                  Supplier<net.minecraftforge.network.NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> ClientSideManager.commitAdministratorVerification(
-                            msg.version, msg.revision)));
-            ctx.get().setPacketHandled(true);
+                                  IPayloadContext ctx) {
+            ctx.enqueueWork(() -> ClientSideManager.commitAdministratorVerification(msg.version, msg.revision));
+
         }
     }
 }

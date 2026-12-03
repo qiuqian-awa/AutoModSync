@@ -36,7 +36,9 @@ Linux/macOS: ./gradlew build
 
 下载与文件校验
 服务器按 SHA-1 向 Modrinth 查询官方下载地址；也可手动维护 download_sources.json。
-客户端优先尝试清单内的官方下载地址，失败后回退服务器仓库。
+客户端先查自己的本地仓库。未命中时，默认先从服务器仓库下载，失败后再尝试清单中的 CurseForge 或 Modrinth 下载源。
+在服务端 config/automodsync-common.toml 的 [general] 下设置 preferExternalDownloads = true，
+可将外部下载源排到服务器仓库之前。默认值为 false。
 当前实现使用 SHA-1 与文件大小校验；下载先暂存，应用前备份，失败时尝试回滚。
 此分支未实现 CurseForge API 自动识别、SHA-256 校验或 official_sources.json。
 

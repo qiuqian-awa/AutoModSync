@@ -39,6 +39,7 @@ public class ModSyncMain {
         public final ModConfigSpec.IntValue serverPort;
         public final ModConfigSpec.IntValue httpWorkerThreads;
         public final ModConfigSpec.ConfigValue<String> syncUrl;
+        public final ModConfigSpec.BooleanValue preferExternalDownloads;
         public final ModConfigSpec.BooleanValue allowDirectoryDeletion;
 
         public CommonConfig(ModConfigSpec.Builder builder) {
@@ -49,6 +50,9 @@ public class ModSyncMain {
                             "Increase this when many clients synchronize at the same time. Recommended range: 4-16.")
                     .defineInRange("httpWorkerThreads", 8, 2, 64);
             syncUrl = builder.comment("Public URL for clients").define("syncUrl", "");
+            preferExternalDownloads = builder.comment(
+                            "When the client cache misses, try external mod download sources before the server warehouse.")
+                    .define("preferExternalDownloads", false);
             allowDirectoryDeletion = builder.comment("Allow rules.json to delete directories recursively. DANGEROUS!")
                     .define("allowDirectoryDeletion", false);
             builder.pop();
